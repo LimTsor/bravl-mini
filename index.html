@@ -48,8 +48,9 @@
   #aimJoy.pierce #aimKnob { background:rgba(123,208,255,.65); box-shadow:0 0 22px rgba(123,208,255,.8); }
   .overlay { position:absolute; inset:0; background:rgba(8,10,16,.94); display:flex; flex-direction:column;
              align-items:center; justify-content:center; z-index:20; color:#fff; padding:14px; overflow-y:auto; }
-  .overlay h1 { font-size:clamp(22px,4vw,36px); margin-bottom:4px; letter-spacing:1px;
-                background:linear-gradient(90deg,#ffd54a,#ff7b7b,#7bd0ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .overlay h1 { font-size:clamp(22px,4vw,36px); margin-bottom:4px; letter-spacing:1px; }
+  .author { font-size:clamp(20px,3.5vw,32px); font-weight:900; letter-spacing:2px;
+            color:#5ad1ff; text-shadow:0 0 18px rgba(90,209,255,.55); margin-bottom:10px; }
   .wallet { font-size:18px; font-weight:900; color:#ffd54a;
             background:rgba(255,213,74,.1); border:1px solid rgba(255,213,74,.35);
             padding:5px 20px; border-radius:12px; margin-bottom:10px;
@@ -83,6 +84,11 @@
   .bossbtn.locked { background:linear-gradient(135deg,#5a5f6b,#3a3e47); color:#a9b0bd; cursor:not-allowed;
                     box-shadow:none; }
   .bossbtn.locked:active { transform:none; }
+  .resetbtn { position:absolute; top:12px; right:12px; z-index:30;
+              padding:8px 14px; font-size:12px; font-weight:800; border-radius:10px;
+              background:rgba(255,77,77,.15); border:1px solid rgba(255,77,77,.55);
+              color:#ff8a8a; cursor:pointer; backdrop-filter:blur(4px); }
+  .resetbtn:hover { background:rgba(255,77,77,.3); }
   #gameover .box { text-align:center; }
   #gameover h2 { font-size:30px; margin-bottom:8px; }
   #gameover p { color:#9aa4b5; margin-bottom:4px; }
@@ -92,6 +98,17 @@
               background:rgba(0,0,0,.45); border:1px solid rgba(255,255,255,.2); color:#fff; font-size:17px; cursor:pointer; z-index:15; }
   #hint { position:absolute; bottom:150px; left:50%; transform:translateX(-50%); font-size:12px; color:#9aa4b5;
           background:rgba(0,0,0,.4); padding:5px 12px; border-radius:10px; opacity:0; transition:.4s; white-space:nowrap; z-index:16; }
+  .confirm-overlay { position:fixed; inset:0; z-index:100; background:rgba(0,0,0,.75);
+                     display:none; align-items:center; justify-content:center; padding:20px; }
+  .confirm-box { max-width:380px; width:100%; background:#181c26; border:2px solid #ff4d4d;
+                 border-radius:16px; padding:22px; text-align:center; color:#fff;
+                 box-shadow:0 0 40px rgba(255,77,77,.35); }
+  .confirm-box h3 { font-size:20px; color:#ff8a8a; margin-bottom:10px; }
+  .confirm-box p { font-size:13px; color:#c3ccda; margin-bottom:18px; line-height:1.4; }
+  .confirm-btns { display:flex; gap:10px; justify-content:center; }
+  .confirm-btns button { padding:10px 20px; font-size:14px; font-weight:800; border-radius:10px; border:none; cursor:pointer; }
+  .confirm-btns .yes { background:#ff4d4d; color:#fff; }
+  .confirm-btns .no  { background:#4a5568; color:#fff; }
   @media (orientation: portrait) {
     .card { width:160px; padding:8px; }
     .avatar { width:48px; height:48px; font-size:22px; }
@@ -102,6 +119,7 @@
     #ability { right:112px; bottom:28px; width:62px; height:62px; font-size:10px; }
     .topbar { font-size:12px; gap:8px; padding:5px 12px; }
     #hint { bottom:130px; font-size:11px; white-space:normal; max-width:80vw; text-align:center; }
+    .resetbtn { top:8px; right:8px; padding:6px 10px; font-size:10px; }
   }
 </style>
 </head>
@@ -124,7 +142,8 @@
     <div id="hint"></div>
   </div>
   <div class="overlay" id="menu">
-    <h1>BRAWL MINI</h1>
+    <button class="resetbtn" id="resetbtn">🧹 Сбросить прогресс</button>
+    <div class="author">by Lim Tsor</div>
     <div class="wallet">🪙 <b id="menuCoins">0</b></div>
     <div class="sub">Выбери бойца. Открывай новых за монеты, заработанные в бою.</div>
     <div class="cards" id="cards"></div>
@@ -158,6 +177,19 @@
     </div>
   </div>
 </div>
+
+<div class="confirm-overlay" id="confirmReset">
+  <div class="confirm-box">
+    <h3>⚠️ Сбросить прогресс?</h3>
+    <p>Все заработанные монеты, купленные бойцы и рекорды будут <b>безвозвратно удалены</b>.<br>
+       Это действие нельзя отменить.</p>
+    <div class="confirm-btns">
+      <button class="yes" id="confirmYes">Да, сбросить</button>
+      <button class="no" id="confirmNo">Отмена</button>
+    </div>
+  </div>
+</div>
+
 <script>
 // Запрет double-tap zoom на iOS Safari
 let lastTouchEnd = 0;
@@ -199,8 +231,34 @@ const CHARS = [
 ];
 const SAVE_KEY = 'brawl_mini_save_v1';
 let save = { coins:0, owned:['tank'], selected:'tank', bestKills:0 };
-try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && Array.isArray(s.owned)) save = Object.assign(save, s); } catch(e){}
+function loadSave(){
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if(raw){
+      const s = JSON.parse(raw);
+      if(s && Array.isArray(s.owned)){
+        save.coins = typeof s.coins === 'number' ? s.coins : 0;
+        save.owned = s.owned.filter(id => CHARS.some(c => c.id === id));
+        if(!save.owned.includes('tank')) save.owned.push('tank');
+        save.selected = CHARS.some(c => c.id === s.selected && save.owned.includes(c.id)) ? s.selected : 'tank';
+        save.bestKills = typeof s.bestKills === 'number' ? s.bestKills : 0;
+      }
+    }
+  } catch(e){}
+}
 function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} }
+function resetProgress(){
+  save = { coins:0, owned:['tank'], selected:'tank', bestKills:0 };
+  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+  persist();
+  renderCards();
+}
+loadSave();
+persist();
+window.addEventListener('beforeunload', persist);
+window.addEventListener('pagehide', persist);
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') persist(); });
+
 const cv = document.getElementById('cv');
 const ctx = cv.getContext('2d');
 let W=0, H=0, DPR=1;
@@ -1380,6 +1438,7 @@ const bossBtn = document.getElementById('bossbtn');
 const pauseEl = document.getElementById('pause');
 const goEl = document.getElementById('gameover');
 const winEl = document.getElementById('win');
+const confirmResetEl = document.getElementById('confirmReset');
 function allOwned(){ return CHARS.every(c => save.owned.includes(c.id)); }
 function updateBossBtn(){
   if(allOwned()){
@@ -1531,6 +1590,23 @@ document.getElementById('win2menu').addEventListener('click', ()=>{
   G.running = false; G.paused = false; G.over = false;
   menuEl.style.display='flex'; renderCards();
 });
+
+// === Кнопка сброса прогресса с подтверждением ===
+document.getElementById('resetbtn').addEventListener('click', ()=>{
+  confirmResetEl.style.display = 'flex';
+});
+document.getElementById('confirmNo').addEventListener('click', ()=>{
+  confirmResetEl.style.display = 'none';
+});
+document.getElementById('confirmYes').addEventListener('click', ()=>{
+  confirmResetEl.style.display = 'none';
+  resetProgress();
+  showHint('Прогресс сброшен');
+});
+confirmResetEl.addEventListener('click', e=>{
+  if(e.target === confirmResetEl) confirmResetEl.style.display = 'none';
+});
+
 renderCards();
 menuEl.style.display = 'flex';
 document.getElementById('hud').style.display='none';
