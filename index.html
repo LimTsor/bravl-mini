@@ -2,11 +2,11 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Brawl Mini — 4 бойца</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html,body { width:100%; height:100%; overflow:hidden; background:#0d0f14; font-family:'Segoe UI',Arial,sans-serif; user-select:none; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0d0f14; font-family:'Segoe UI',Arial,sans-serif; user-select:none; touch-action:manipulation; }
   canvas { display:block; touch-action:none; }
   #stage { position:fixed; inset:0; overflow:hidden; }
   #hud { position:absolute; inset:0; pointer-events:none; color:#fff; }
@@ -159,6 +159,21 @@
   </div>
 </div>
 <script>
+// Запрет double-tap zoom на iOS Safari
+let lastTouchEnd = 0;
+document.addEventListener('touchend', (e) => {
+  const now = Date.now();
+  if (now - lastTouchEnd <= 300) {
+    e.preventDefault();
+  }
+  lastTouchEnd = now;
+}, { passive: false });
+
+// Запрет pinch-zoom (двумя пальцами)
+document.addEventListener('gesturestart', (e) => {
+  e.preventDefault();
+}, { passive: false });
+
 const CHARS = [
   { id:'tank', name:'Бугай', emoji:'🛡️', cost:0, color:'#4a90d9',
     desc:'Ближний бой. Мощный удар в упор, много здоровья, но медленный.',
@@ -459,7 +474,6 @@ function killBoss(){
   G.boss = null;
   G.shake = 16;
   showHint('БОСС ПОВЕРЖЕН!');
-  // Победа: останавливаем бой и показываем экран победы
   G.running = false;
   G.over = true;
   save.coins += G.coinsEarned;
